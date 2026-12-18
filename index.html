@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>我的課表</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+:root{--bg:#fff;--fg:#1f1e1c;--mut:#7a776e;--line:#d6d4cb;--card:#f1efe8;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root{--bg:#1c1b19;--fg:#efede6;--mut:#9a978c;--line:#3a3935;--card:#2a2926}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:-apple-system,"PingFang TC","Noto Sans TC",sans-serif;padding:12px;max-width:720px;margin-left:auto;margin-right:auto}
+h1{font-size:20px;margin:4px 0 10px;font-weight:600}
+button{font:inherit;font-size:15px;padding:9px 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer}
+button.pri{background:#F0A030;border-color:#F0A030;color:#3b2000;font-weight:600}
+button.del{color:#c0392b}
+.hint{font-size:12px;color:var(--mut)}
+#g{display:grid;grid-template-columns:20px repeat(5,minmax(0,1fr));grid-template-rows:28px repeat(12,40px);gap:2px;font-size:11px}
+.c{display:flex;align-items:center;justify-content:center;color:var(--mut)}
+.c.h{color:var(--fg);font-weight:600;font-size:13px;background:var(--card);border-radius:6px}
+.b{border:.5px solid var(--line);border-radius:4px}
+.k{border-radius:6px;padding:3px 4px;line-height:1.3;overflow:hidden;cursor:pointer;border:0;text-align:left;font-size:11px;display:block}
+.k b{font-weight:600;display:block}
+.b,.k{touch-action:manipulation;-webkit-user-select:none;user-select:none}
+#ov{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;z-index:20}
+#sh{position:fixed;left:0;right:0;bottom:0;max-width:720px;margin:0 auto;background:var(--bg);border-radius:16px 16px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px));z-index:21;display:none;max-height:90%;overflow:auto}
+label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
+input[type=text],select{width:100%;font-size:16px;padding:9px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg)}
+.row{display:flex;gap:8px}.row>div{flex:1}
+.sw{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.sw button{width:32px;height:32px;padding:0;border-radius:50%;border:2px solid transparent}
+.sw button.on{border-color:var(--fg)}
+.act{display:flex;gap:8px;margin-top:16px}.act button{flex:1}
+</style>
+</head>
+<body>
+<h1>我的課表</h1>
+<div id="g"></div>
+<div id="ov"></div>
+<div id="sh">
+<label>課程名稱</label><input type="text" id="fn">
+<label>教室</label><input type="text" id="fr">
+<div class="row"><div><label>星期</label><select id="fd"></select></div><div><label>開始節</label><select id="fs"></select></div><div><label>結束節</label><select id="fe"></select></div></div>
+<label>顏色</label><div class="sw" id="sw"></div>
+<div class="act"><button id="ok" class="pri">儲存</button><button id="rm" class="del">刪除</button><button id="cx">取消</button></div>
+</div>
+<script>
+var LS='tt-v2',ROWS=12;
+var G='#B4B2A9',O='#F0A030';
+var PAL=[G,O];
+var $=function(i){return document.getElementById(i)};
+function seed(){return [
+{id:'s1',n:'教學設計 A',r:'L110',d:3,s:2,e:4,c:O},
+{id:'s2',n:'教育統計概論 A',r:'L105',d:3,s:6,e:8,c:O},
+{id:'s3',n:'成人學習',r:'L110',d:2,s:8,e:9,c:G},
+{id:'golf',n:'高爾夫',r:'球場',d:4,s:3,e:4,c:O},
+{id:'s5',n:'數位教材發展與評鑑',r:'L103',d:1,s:6,e:8,c:G},
+{id:'s6',n:'數位教材製作',r:'L102',d:3,s:9,e:10,c:G},
+{id:'s7',n:'互動程式設計',r:'L102',d:1,s:2,e:4,c:G},
+{id:'s8',n:'創意與設計思維',r:'L203',d:2,s:6,e:7,c:O},
+{id:'s9',n:'數位整合工具應用',r:'L105',d:2,s:2,e:4,c:G},
+{id:'eng',n:'英文',r:'B110',d:5,s:8,e:9,c:O}];}
+function load(){
+  try{var a=JSON.parse(localStorage.getItem(LS));if(Array.isArray(a))return a;}catch(e){}
+  return null;
+}
+function save(){try{localStorage.setItem(LS,JSON.stringify(data));}catch(e){}}
+var data=load()||seed();
+function ink(hex){var n=parseInt(hex.slice(1),16),r=n>>16,g=(n>>8)&255,b=n&255;return (0.299*r+0.587*g+0.114*b)>150?'#1f1e1c':'#ffffff';}
+function lanes(){
+  var res={};
+  for(var d=1;d<=5;d++){
+    var l=data.filter(function(x){return x.d===d}).sort(function(a,b){return a.s-b.s||a.e-b.e});
+    var cl=[],cur=null;
+    l.forEach(function(x){
+      if(cur&&x.s<=cur.end){cur.items.push(x);cur.end=Math.max(cur.end,x.e);}
+      else{cur={items:[x],end:x.e};cl.push(cur);}
+    });
+    cl.forEach(function(c){
+      var ends=[];
+      c.items.forEach(function(x){
+        var k=0;while(ends[k]!==undefined&&ends[k]>=x.s)k++;
+        ends[k]=x.e;res[x.id]={k:k};
+      });
+      c.items.forEach(function(x){res[x.id].n=ends.length;});
+    });
+  }
+  return res;
+}
+function dbl(el,fn){var t=0;el.addEventListener('click',function(ev){var n=Date.now();if(n-t<400){t=0;fn(ev);}else{t=n;}});}
+function render(){
+  var g=$('g');g.innerHTML='';
+  function cell(t,c,row,cls){var d=document.createElement('div');d.className='c '+(cls||'');d.textContent=t;d.style.gridColumn=c;d.style.gridRow=row;g.appendChild(d);}
+  ['一','二','三','四','五'].forEach(function(x,i){cell(x,i+2,1,'h');});
+  for(var p=1;p<=ROWS;p++){cell(p,1,p+1);for(var c=2;c<=6;c++){var b=document.createElement('div');b.className='b';b.style.gridColumn=c;b.style.gridRow=p+1;dbl(b,(function(dd,pp){return function(){openSheet(null,dd,pp);};})(c-1,p));g.appendChild(b);}}
+  var L=lanes();
+  data.forEach(function(x){
+    var b=document.createElement('button');b.className='k';
+    var ln=L[x.id],w=100/ln.n;
+    b.style.cssText='grid-column:'+(x.d+1)+';grid-row:'+(x.s+1)+' / span '+(x.e-x.s+1)+';background:'+x.c+';color:'+ink(x.c)+';width:calc('+w+'% - 1px);margin-left:'+(w*ln.k)+'%;';
+    var a=document.createElement('b');a.textContent=x.n;
+    var r=document.createElement('span');r.textContent=x.r;
+    b.appendChild(a);b.appendChild(r);
+    dbl(b,function(){openSheet(x.id);});
+    g.appendChild(b);
+  });
+}
+var editId=null,color=G;
+function fill(sel,vals,labels){sel.innerHTML='';vals.forEach(function(v,i){var o=document.createElement('option');o.value=v;o.textContent=labels?labels[i]:v;sel.appendChild(o);});}
+fill($('fd'),[1,2,3,4,5],['週一','週二','週三','週四','週五']);
+var ps=[];for(var i=1;i<=ROWS;i++)ps.push(i);
+fill($('fs'),ps);fill($('fe'),ps);
+function drawSw(){
+  var s=$('sw');s.innerHTML='';
+  PAL.forEach(function(c){
+    var b=document.createElement('button');b.style.background=c;b.setAttribute('aria-label',c===G?'未確認':'已確定');b.title=c===G?'未確認':'已確定';
+    if(c.toLowerCase()===color.toLowerCase())b.className='on';
+    b.onclick=function(){color=c;drawSw();};s.appendChild(b);
+  });
+  var t=document.createElement('span');t.className='hint';t.textContent='灰色＝未確認，橘色＝已確定';s.appendChild(t);
+}
+function openSheet(id,d,p){
+  editId=id;
+  var x=id?data.filter(function(y){return y.id===id})[0]:{n:'',r:'',d:d||1,s:p||1,e:p||1,c:G};
+  if(!x)return;
+  $('fn').value=x.n;$('fr').value=x.r;$('fd').value=x.d;$('fs').value=x.s;$('fe').value=x.e;color=x.c;
+  $('rm').style.display=id?'':'none';
+  drawSw();$('ov').style.display='block';$('sh').style.display='block';
+}
+function closeSheet(){$('ov').style.display='none';$('sh').style.display='none';}
+$('cx').onclick=closeSheet;$('ov').onclick=closeSheet;
+$('ok').onclick=function(){
+  var s=+$('fs').value,e=+$('fe').value;if(e<s){var t=s;s=e;e=t;}
+  var o={n:$('fn').value.trim()||'未命名課程',r:$('fr').value.trim(),d:+$('fd').value,s:s,e:e,c:color};
+  if(editId){var x=data.filter(function(y){return y.id===editId})[0];Object.assign(x,o);}
+  else{data.push(Object.assign({id:'n'+Date.now().toString(36)},o));}
+  save();closeSheet();render();
+};
+$('rm').onclick=function(){data=data.filter(function(x){return x.id!==editId});save();closeSheet();render();};
+render();
+</script>
+</body>
+</html>
